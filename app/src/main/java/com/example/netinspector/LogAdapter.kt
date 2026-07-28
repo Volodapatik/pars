@@ -7,9 +7,17 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 class LogAdapter(
-    private val items: MutableList<NetworkLogEntry> = mutableListOf(),
-    private val onItemClick: (NetworkLogEntry) -> Unit
+    private val onItemClick: (NetworkLogEntry) -> Unit,
+    private val maxEntries: Int = 500
 ) : RecyclerView.Adapter<LogAdapter.LogViewHolder>() {
+
+    // Повний список усіх перехоплених запитів (обмежений maxEntries)
+    private val allItems: MutableList<NetworkLogEntry> = mutableListOf()
+
+    // Те, що реально показується (після фільтра)
+    private val visibleItems: MutableList<NetworkLogEntry> = mutableListOf()
+
+    private var filterQuery: String = ""
 
     class LogViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val methodText: TextView = view.findViewById(R.id.methodText)
@@ -23,22 +31,52 @@ class LogAdapter(
     }
 
     override fun onBindViewHolder(holder: LogViewHolder, position: Int) {
-        val entry = items[position]
+        val entry = visibleItems[position]
         holder.methodText.text = entry.method
         holder.urlText.text = entry.url
         holder.itemView.setOnClickListener { onItemClick(entry) }
     }
 
-    override fun getItemCount(): Int = items.size
+    override fun getItemCount(): Int = visibleItems.size
 
     fun addEntry(entry: NetworkLogEntry) {
-        items.add(entry)
-        notifyItemInserted(items.size - 1)
+        allItems.add(entry)
+
+        // Обрізаємо найстаріші записи, якщо перевищили ліміт —
+        // щоб список не розпухав до тисяч елементів і не гальмував UI.
+        if (allItems.size > maxEntries) {
+            val overflow = allItems.size - maxEntries
+            repeat(overflow) { allItems.removeAt(0) }
+            // ліміт зачепило — простіше повністю перебудувати видиму частину
+            applyFilter(filterQuery)
+            return
+        }
+
+        if (matchesFilter(entry, filterQuery)) {
+            visibleItems.add(entry)
+            notifyItemInserted(visibleItems.size - 1)
+        }
     }
 
     fun clear() {
-        val size = items.size
-        items.clear()
+        allItems.clear()
+        val size = visibleItems.size
+        visibleItems.clear()
         notifyItemRangeRemoved(0, size)
     }
+
+    /** Викликається з поля пошуку. Порожній рядок = показати все. */
+    fun applyFilter(query: String) {
+        filterQuery = query.trim()
+        visibleItems.clear()
+        visibleItems.addAll(allItems.filter { matchesFilter(it, filterQuery) })
+        notifyDataSetChanged()
+    }
+
+    private fun matchesFilter(entry: NetworkLogEntry, query: String): Boolean {
+        if (query.isEmpty()) return true
+        return entry.url.contains(query, ignoreCase = true)
+    }
+
+    fun totalCount(): Int = allItems.size
 }

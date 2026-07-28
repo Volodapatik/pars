@@ -5,8 +5,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.webkit.WebView
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -17,7 +20,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var recyclerView: RecyclerView
     private lateinit var urlInput: EditText
+    private lateinit var filterInput: EditText
+    private lateinit var countText: TextView
     private lateinit var adapter: LogAdapter
+
+    // Скільки останніх запитів тримати в пам'яті. Старі автоматично видаляються.
+    private val maxLogEntries = 500
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,8 +34,13 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webView)
         recyclerView = findViewById(R.id.logRecyclerView)
         urlInput = findViewById(R.id.urlInput)
+        filterInput = findViewById(R.id.filterInput)
+        countText = findViewById(R.id.countText)
 
-        adapter = LogAdapter(onItemClick = { entry -> showEntryDetails(entry) })
+        adapter = LogAdapter(
+            onItemClick = { entry -> showEntryDetails(entry) },
+            maxEntries = maxLogEntries
+        )
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
 
@@ -35,17 +48,38 @@ class MainActivity : AppCompatActivity() {
         webView.settings.domStorageEnabled = true
 
         webView.webViewClient = InspectorWebViewClient { entry ->
-            runOnUiThread { adapter.addEntry(entry) }
+            runOnUiThread {
+                adapter.addEntry(entry)
+                updateCount()
+            }
         }
 
         findViewById<android.widget.Button>(R.id.goButton).setOnClickListener {
             val url = urlInput.text.toString().trim()
             if (url.isNotEmpty()) {
                 adapter.clear()
+                updateCount()
                 val finalUrl = if (!url.startsWith("http")) "https://$url" else url
                 webView.loadUrl(finalUrl)
             }
         }
+
+        findViewById<android.widget.Button>(R.id.clearButton).setOnClickListener {
+            adapter.clear()
+            updateCount()
+        }
+
+        filterInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                adapter.applyFilter(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun updateCount() {
+        countText.text = "${adapter.itemCount}/${adapter.totalCount()}"
     }
 
     private fun showEntryDetails(entry: NetworkLogEntry) {
