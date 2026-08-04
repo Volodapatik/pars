@@ -1,6 +1,9 @@
 package com.example.netinspector
 
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
@@ -11,6 +14,8 @@ class PreviewActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
+        enableFullscreen()
         setContentView(R.layout.activity_preview)
 
         val url = intent.getStringExtra(EXTRA_URL) ?: ""
@@ -19,9 +24,28 @@ class PreviewActivity : AppCompatActivity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
+        webView.settings.loadWithOverviewMode = true
+        webView.settings.useWideViewPort = true
         webView.webChromeClient = WebChromeClient()
 
         webView.loadDataWithBaseURL(url, buildPlayerHtml(url), "text/html", "UTF-8", url)
+    }
+
+    /** Приховує статус-бар і навігаційні кнопки, щоб відео займало весь екран. */
+    private fun enableFullscreen() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
     }
 
     /**
@@ -37,9 +61,22 @@ class PreviewActivity : AppCompatActivity() {
             <head>
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <style>
-                    html, body { margin:0; padding:0; background:#000; height:100%; }
-                    video { width:100%; height:100%; background:#000; }
-                    #status { color:#fff; font-family:sans-serif; padding:12px; }
+                    * { margin:0; padding:0; box-sizing:border-box; }
+                    html, body {
+                        background:#000;
+                        width:100%;
+                        height:100%;
+                        overflow:hidden;
+                    }
+                    #video {
+                        position:fixed;
+                        top:0; left:0;
+                        width:100%;
+                        height:100%;
+                        object-fit:contain;
+                        background:#000;
+                    }
+                    #status { color:#fff; font-family:sans-serif; padding:12px; position:relative; z-index:2; }
                 </style>
             </head>
             <body>
