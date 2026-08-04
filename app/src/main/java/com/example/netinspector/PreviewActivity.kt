@@ -1,5 +1,6 @@
 package com.example.netinspector
 
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -16,6 +17,11 @@ class PreviewActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
         enableFullscreen()
+
+        // Примусово горизонтальна орієнтація для відео, незалежно від
+        // системного перемикача "Автоповорот" — не потребує його вимкнення.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+
         setContentView(R.layout.activity_preview)
 
         val url = intent.getStringExtra(EXTRA_URL) ?: ""
@@ -114,6 +120,11 @@ class PreviewActivity : AppCompatActivity() {
             </body>
             </html>
         """.trimIndent()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enableFullscreen()
     }
 
     override fun onDestroy() {

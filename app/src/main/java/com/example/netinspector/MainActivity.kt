@@ -4,11 +4,16 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -23,6 +28,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var filterInput: EditText
     private lateinit var countText: TextView
     private lateinit var adapter: LogAdapter
+    private lateinit var fullscreenContainer: FrameLayout
+
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     // Скільки останніх запитів тримати в пам'яті. Старі автоматично видаляються.
     private val maxLogEntries = 500
@@ -36,6 +45,7 @@ class MainActivity : AppCompatActivity() {
         urlInput = findViewById(R.id.urlInput)
         filterInput = findViewById(R.id.filterInput)
         countText = findViewById(R.id.countText)
+        fullscreenContainer = findViewById(R.id.fullscreenContainer)
 
         adapter = LogAdapter(
             onItemClick = { entry -> showEntryDetails(entry) },
@@ -46,11 +56,72 @@ class MainActivity : AppCompatActivity() {
 
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        webView.settings.mediaPlaybackRequiresUserGesture = false
+        // Блокуємо створення нових вікон/вкладок — саме так спрацьовує
+        // редирект на рекламний сайт при кліку на плей.
+        webView.settings.setSupportMultipleWindows(false)
+        webView.settings.javaScriptCanOpenWindowsAutomatically = false
 
-        webView.webViewClient = InspectorWebViewClient { entry ->
-            runOnUiThread {
-                adapter.addEntry(entry)
-                updateCount()
+        webView.webViewClient = InspectorWebViewClient(
+            onRequest = { entry ->
+                runOnUiThread {
+                    adapter.addEntry(entry)
+                    updateCount()
+                }
+            },
+            onBlockedRedirect = { url ->
+                runOnUiThread {
+                    Toast.makeText(this, "🚫 Блоковано редірект: $url", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+
+        webView.webChromeClient = object : WebChromeClient() {
+
+            // Викликається, коли сторінка тисне свою кнопку "fullscreen" на відео.
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+
+                webView.visibility = View.GONE
+                fullscreenContainer.visibility = View.VISIBLE
+                fullscreenContainer.addView(
+                    view,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+
+                // Одразу горизонтально + приховати системні панелі.
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                enterImmersiveMode()
+            }
+
+            override fun onHideCustomView() {
+                fullscreenContainer.visibility = View.GONE
+                fullscreenContainer.removeView(customView)
+                customView = null
+                customViewCallback?.onCustomViewHidden()
+                customViewCallback = null
+                webView.visibility = View.VISIBLE
+
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                exitImmersiveMode()
+            }
+
+            // Спроба сайту відкрити нове вікно (popup) — блокуємо, лишаємось на сторінці.
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message
+            ): Boolean {
+                return false
             }
         }
 
@@ -76,6 +147,21 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+    }
+
+    private fun enterImmersiveMode() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            )
+    }
+
+    private fun exitImmersiveMode() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
     }
 
     private fun updateCount() {
