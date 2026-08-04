@@ -89,9 +89,16 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Request details")
             .setMessage(message)
-            .setPositiveButton("Copy URL") { _, _ -> copyToClipboard(entry.url) }
+            .setPositiveButton("Перегляд") { _, _ -> openPreview(entry.url) }
+            .setNeutralButton("Copy URL") { _, _ -> copyToClipboard(entry.url) }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun openPreview(url: String) {
+        val intent = android.content.Intent(this, PreviewActivity::class.java)
+        intent.putExtra(PreviewActivity.EXTRA_URL, url)
+        startActivity(intent)
     }
 
     private fun copyToClipboard(text: String) {
