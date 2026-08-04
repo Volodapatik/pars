@@ -40,6 +40,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        AdBlocker.init(applicationContext)
+        Toast.makeText(this, "AdBlock: ${AdBlocker.blockedCount()} доменів у списку", Toast.LENGTH_SHORT).show()
+
         webView = findViewById(R.id.webView)
         recyclerView = findViewById(R.id.logRecyclerView)
         urlInput = findViewById(R.id.urlInput)
